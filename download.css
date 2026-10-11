@@ -1,0 +1,166 @@
+/*
+ * Épuisette — styles de la page de téléchargement HLS
+ * (jetons de couleur, en-tête et boutons dans commun.css).
+ */
+
+body {
+  font-size: 14px;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 50% -20%, var(--eau) 0, transparent 60%),
+    var(--fond);
+}
+
+.entete {
+  position: static;
+}
+
+.page {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 28px 16px 40px;
+}
+
+.carte {
+  padding: 22px 22px 18px;
+  background: var(--carte);
+  border: 1px solid var(--ligne);
+  border-top: 4px solid var(--profond-2);
+  border-radius: 12px;
+  box-shadow: var(--ombre);
+}
+
+.titre {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.details {
+  margin: 4px 0 18px;
+  color: var(--encre-douce);
+}
+
+.etape {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- Barre de progression */
+
+.barre {
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--eau);
+  /* Mailles du filet en filigrane. */
+  background-image:
+    repeating-linear-gradient(45deg, rgba(14, 74, 82, 0.08) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-45deg, rgba(14, 74, 82, 0.08) 0 1px, transparent 1px 8px);
+}
+
+.barre-remplie {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--profond-2), var(--ocre));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .barre-remplie {
+    transition: width 0.25s ease-out;
+  }
+}
+
+.carte.termine .barre-remplie {
+  background: var(--profond-2);
+}
+
+.carte.echec .barre-remplie {
+  background: #9b2c2c;
+}
+
+/* ---------------------------------------------------------------- Statistiques */
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+.stats div {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--eau-2);
+  border: 1px solid var(--ligne);
+}
+
+.stats dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--encre-douce);
+}
+
+.stats dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- Messages */
+
+.alerte,
+.message {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.alerte {
+  background: rgba(183, 121, 31, 0.14);
+  border: 1px solid var(--ocre);
+}
+
+.message {
+  background: var(--eau);
+}
+
+.message.erreur {
+  background: rgba(155, 44, 44, 0.12);
+  color: #9b2c2c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .message.erreur {
+    color: #f2a3a3;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.actions .bouton {
+  font-size: 13px;
+  padding: 8px 14px;
+}
+
+.rappel {
+  margin: 16px 4px 0;
+  font-size: 12px;
+  color: var(--encre-douce);
+  text-align: center;
+}
+
+@media (max-width: 420px) {
+  .stats {
+    grid-template-columns: 1fr;
+  }
+}

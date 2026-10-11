@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Épuisette</title>
+  <link rel="stylesheet" href="commun.css">
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
@@ -32,7 +33,7 @@
         <li>Laissez-la tourner quelques secondes.</li>
         <li>Rouvrez ce popup : le fichier devrait apparaître.</li>
       </ol>
-      <p class="note">Les vidéos protégées (Netflix, Disney+…) et les flux découpés (HLS/DASH) ne sont pas pris en charge.</p>
+      <p class="note">Les flux HLS non chiffrés sont pris en charge. Les vidéos protégées (Netflix, Disney+…), les directs et les flux DASH ne le sont pas.</p>
     </section>
   </main>
 
@@ -52,6 +53,11 @@
           <span class="etiquette etiquette-format"></span>
           <span class="media-taille"></span>
         </p>
+        <label class="media-qualite" hidden>
+          <span>Qualité</span>
+          <select></select>
+        </label>
+        <p class="media-etat" hidden></p>
         <div class="media-actions">
           <button type="button" class="bouton bouton-principal" data-action="telecharger">Télécharger</button>
           <button type="button" class="bouton bouton-secondaire" data-action="copier">Copier le lien</button>
@@ -60,6 +66,8 @@
     </li>
   </template>
 
+  <script src="commun.js"></script>
+  <script src="hls.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

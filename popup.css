@@ -1,172 +1,13 @@
 /*
- * Épuisette — styles du popup.
- * Palette : eau profonde (vert-bleu), eau claire, accent ocre (le manche
- * de l'épuisette). Le motif losangé de l'en-tête évoque les mailles du filet.
+ * Épuisette — styles propres au popup (les jetons de couleur, l'en-tête,
+ * les boutons et le toast sont dans commun.css).
  */
-
-:root {
-  --profond: #0e4a52;      /* vert-bleu profond */
-  --profond-2: #13636b;
-  --eau: #e3f2ef;          /* eau claire */
-  --eau-2: #f4faf8;
-  --ocre: #b7791f;         /* accent ocre */
-  --ocre-fonce: #8f5d14;
-  --encre: #12302f;        /* texte principal */
-  --encre-douce: #4d6b69;  /* texte secondaire */
-  --ligne: #c9e0db;
-  --fond: #fbfdfc;
-  --carte: #ffffff;
-  --maille: rgba(255, 255, 255, 0.09);
-  --ombre: 0 1px 2px rgba(14, 74, 82, 0.08), 0 2px 8px rgba(14, 74, 82, 0.06);
-  --rayon: 10px;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --profond: #0a3237;
-    --profond-2: #0f444b;
-    --eau: #16363a;
-    --eau-2: #10292c;
-    --ocre: #e0a54a;
-    --ocre-fonce: #f0bb66;
-    --encre: #e4f1ee;
-    --encre-douce: #9dbab6;
-    --ligne: #24484c;
-    --fond: #0b2124;
-    --carte: #112b2f;
-    --maille: rgba(255, 255, 255, 0.06);
-    --ombre: 0 1px 2px rgba(0, 0, 0, 0.4);
-  }
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  margin: 0;
-}
 
 body {
   width: 360px;
   min-height: 160px;
   max-height: 580px;
   overflow-y: auto;
-  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  color: var(--encre);
-  background: var(--fond);
-}
-
-/* ---------------------------------------------------------------- En-tête */
-
-.entete {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
-  color: #fff;
-  /* Mailles du filet : deux réseaux de lignes diagonales croisées. */
-  background:
-    repeating-linear-gradient(45deg, var(--maille) 0 1px, transparent 1px 12px),
-    repeating-linear-gradient(-45deg, var(--maille) 0 1px, transparent 1px 12px),
-    linear-gradient(160deg, var(--profond-2), var(--profond));
-  border-bottom: 3px solid var(--ocre);
-}
-
-.marque {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.marque img {
-  flex: none;
-  border-radius: 7px;
-}
-
-h1 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-}
-
-.sous-titre {
-  margin: 1px 0 0;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.78);
-}
-
-/* ---------------------------------------------------------------- Boutons */
-
-.bouton {
-  font: inherit;
-  font-weight: 600;
-  font-size: 12px;
-  border-radius: 7px;
-  padding: 6px 11px;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
-}
-
-.bouton-principal {
-  background: var(--ocre);
-  color: #fff;
-}
-
-.bouton-principal:hover {
-  background: var(--ocre-fonce);
-}
-
-@media (prefers-color-scheme: dark) {
-  .bouton-principal {
-    color: #1d1405;
-  }
-}
-
-.bouton-secondaire {
-  background: transparent;
-  color: var(--profond-2);
-  border-color: var(--ligne);
-}
-
-.bouton-secondaire:hover {
-  background: var(--eau);
-}
-
-@media (prefers-color-scheme: dark) {
-  .bouton-secondaire {
-    color: var(--encre);
-  }
-}
-
-.bouton-discret {
-  flex: none;
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.28);
-}
-
-.bouton-discret:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-/* Focus clavier bien visible, dans la couleur d'accent. */
-.bouton:focus-visible {
-  outline: 2px solid var(--ocre);
-  outline-offset: 2px;
-}
-
-.bouton-discret:focus-visible {
-  outline-color: #fff;
 }
 
 /* ---------------------------------------------------------------- Liste */
@@ -330,33 +171,66 @@ main {
   margin: 0;
 }
 
-/* ---------------------------------------------------------------- Toast */
+/* ---------------------------------------------------------------- Flux */
 
-.toast {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: 10px;
-  z-index: 3;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--profond);
-  color: #fff;
+.media-hls {
+  border-left-color: var(--ocre);
+  border-left-style: double;
+  border-left-width: 4px;
+}
+
+.media-dash {
+  border-left-color: var(--encre-douce);
+}
+
+.media-hls .media-pastille,
+.media-dash .media-pastille {
+  font-size: 16px;
+}
+
+.media-qualite {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -2px 0 8px;
   font-size: 12px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  color: var(--encre-douce);
 }
 
-.toast-erreur {
-  background: #9b2c2c;
+.media-qualite[hidden] {
+  display: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .toast:not([hidden]) {
-    animation: monte 0.18s ease-out;
-  }
+.media-qualite select {
+  flex: 1;
+  min-width: 0;
+}
 
-  @keyframes monte {
-    from { transform: translateY(6px); opacity: 0; }
-    to { transform: none; opacity: 1; }
+.media-etat {
+  margin: -2px 0 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.etat-bloque {
+  background: var(--eau);
+  color: var(--encre);
+}
+
+.etat-erreur {
+  background: rgba(155, 44, 44, 0.12);
+  color: #9b2c2c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .etat-erreur {
+    color: #f2a3a3;
   }
+}
+
+.bouton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

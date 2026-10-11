@@ -2,10 +2,10 @@
   "manifest_version": 3,
   "name": "Épuisette",
   "short_name": "Épuisette",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Repère les fichiers vidéo et audio chargés par la page et permet de les télécharger.",
   "minimum_chrome_version": "102",
-  "permissions": ["webRequest", "downloads", "storage", "tabs"],
+  "permissions": ["webRequest", "downloads", "storage", "tabs", "declarativeNetRequest"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "background.js"

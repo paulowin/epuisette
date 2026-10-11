@@ -9,6 +9,9 @@
 
 'use strict';
 
+// Parseur de playlists HLS, partagé avec les pages de l'extension.
+importScripts('hls.js');
+
 // ---------------------------------------------------------------------------
 // Constantes de détection
 // ---------------------------------------------------------------------------
@@ -20,11 +23,17 @@ const EXTENSIONS_MEDIA = {
   opus: 'audio', wav: 'audio', flac: 'audio'
 };
 
-/** Extensions de fragments de flux ou de manifestes : jamais retenues. */
-const EXTENSIONS_IGNOREES = new Set(['ts', 'm4s', 'm3u8', 'mpd']);
+/** Extensions de fragments de flux : jamais retenues. */
+const EXTENSIONS_IGNOREES = new Set(['ts', 'm4s']);
 
-/** Types MIME de fragments ou de listes de lecture : jamais retenus. */
-const MIME_IGNORES = ['video/mp2t', 'video/iso.segment', 'audio/mpegurl', 'audio/x-mpegurl'];
+/** Types MIME de fragments de flux : jamais retenus. */
+const MIME_IGNORES = ['video/mp2t', 'video/iso.segment'];
+
+/** Types MIME des playlists HLS. */
+const MIME_HLS = ['application/vnd.apple.mpegurl', 'application/x-mpegurl', 'audio/mpegurl', 'audio/x-mpegurl'];
+
+/** Types MIME des manifestes DASH. */
+const MIME_DASH = ['application/dash+xml'];
 
 /** Correspondance type MIME → extension de fichier, pour les URL sans extension. */
 const MIME_VERS_EXTENSION = {
@@ -41,6 +50,9 @@ const TAILLE_MIN = 150 * 1024;
 
 /** Paramètres d'URL décrivant une plage d'octets, à retirer pour obtenir le fichier entier. */
 const PARAMS_PLAGE = ['range', 'rn', 'rbuf', 'bytestart', 'byteend'];
+
+/** Origine des pages de l'extension, pour ignorer ses propres requêtes. */
+const ORIGINE_EXTENSION = `chrome-extension://${chrome.runtime.id}`;
 
 /** Nombre maximal de médias conservés par onglet (garde-fou). */
 const MAX_PAR_ONGLET = 200;
@@ -172,16 +184,28 @@ function tailleDe(headers) {
 
 /**
  * Analyse une réponse réseau. Renvoie un objet média, ou null si la réponse
- * n'est pas un média à retenir.
+ * n'est pas un média à retenir. Le champ « kind » vaut :
+ *  - 'file' : fichier vidéo/audio complet, téléchargeable directement ;
+ *  - 'hls'  : playlist HLS (.m3u8) ;
+ *  - 'dash' : manifeste DASH (.mpd), affiché mais non pris en charge.
  */
 function analyserReponse(details) {
   const mime = (entete(details.responseHeaders, 'content-type') || '')
     .split(';')[0].trim().toLowerCase();
   const ext = extensionDe(details.url);
+  const url = details.url.toLowerCase();
 
-  // Fragments de flux (HLS/DASH) et listes de lecture : ignorés.
-  if (EXTENSIONS_IGNOREES.has(ext)) return null;
-  if (MIME_IGNORES.includes(mime) || mime.includes('mpegurl') || mime.includes('dash+xml')) return null;
+  // Playlists HLS et manifestes DASH : pas de filtre de taille (ce sont de
+  // petits fichiers texte qui décrivent le flux).
+  if (MIME_HLS.includes(mime) || url.includes('.m3u8')) {
+    return { kind: 'hls', url: details.url, type: 'video', mime: mime || null, format: 'HLS', taille: null, vuLe: Date.now() };
+  }
+  if (MIME_DASH.includes(mime) || ext === 'mpd') {
+    return { kind: 'dash', url: details.url, type: 'video', mime: mime || null, format: 'DASH', taille: null, vuLe: Date.now() };
+  }
+
+  // Fragments de flux (segments HLS/DASH) : ignorés.
+  if (EXTENSIONS_IGNOREES.has(ext) || MIME_IGNORES.includes(mime)) return null;
 
   // Détection par type MIME, sinon par extension.
   let type = null;
@@ -198,6 +222,7 @@ function analyserReponse(details) {
   const extension = EXTENSIONS_MEDIA[ext] ? ext : (MIME_VERS_EXTENSION[mime] || ext || (type === 'video' ? 'mp4' : 'mp3'));
 
   return {
+    kind: 'file',
     url: nettoyerUrl(details.url),
     type,
     mime: mime || null,
@@ -206,6 +231,24 @@ function analyserReponse(details) {
     taille,
     vuLe: Date.now()
   };
+}
+
+/**
+ * Referer à utiliser pour un flux : l'URL de l'onglet si la requête vient du
+ * document principal, sinon l'origine du cadre (iframe) qui l'a faite — c'est
+ * ce que le navigateur envoie lui-même dans ce cas.
+ */
+async function refererPour(details) {
+  let pageUrl = null;
+  try {
+    pageUrl = (await chrome.tabs.get(details.tabId)).url || null;
+  } catch {
+    // Onglet introuvable : on se rabat sur l'initiateur.
+  }
+  const referer = details.frameId === 0 || !details.initiator
+    ? pageUrl
+    : `${details.initiator}/`;
+  return { pageUrl, referer: referer || pageUrl };
 }
 
 // ---------------------------------------------------------------------------
@@ -224,12 +267,53 @@ function ajouterMedia(tabId, media) {
         existant.taille = plusGrande;
         await ecrireOnglet(tabId, etat);
       }
-      return;
+      return false;
+    }
+    // Sous-playlist (variante de qualité, piste audio) d'une playlist maître déjà connue : on ne l'affiche pas.
+    if (media.kind === 'hls' && etat.items.some((it) => it.sousPlaylists && it.sousPlaylists.includes(media.url))) {
+      return false;
     }
     etat.items.push(media);
     if (etat.items.length > MAX_PAR_ONGLET) etat.items.shift();
     await ecrireOnglet(tabId, etat);
+    return true;
   });
+}
+
+/**
+ * Télécharge une playlist HLS nouvellement repérée pour savoir si c'est une
+ * playlist maître. Si oui, on mémorise ses sous-playlists et on retire de la
+ * liste celles qui y figurent déjà, pour n'afficher qu'une entrée par vidéo.
+ * Le navigateur vient de la charger : elle est en général servie par le cache.
+ */
+async function examinerPlaylist(tabId, media) {
+  let playlist;
+  try {
+    const reponse = await fetch(media.url, { credentials: 'include' });
+    if (!reponse.ok) return;
+    playlist = EpuisetteHLS.analyserPlaylist(await reponse.text(), media.url);
+  } catch {
+    return; // Accès refusé ou contenu illisible : l'entrée reste telle quelle.
+  }
+  if (playlist.type !== 'maitre') return;
+
+  const sousPlaylists = [...playlist.variantes.map((v) => v.url), ...playlist.autresUrls];
+  await enFile(async () => {
+    const etat = await lireOnglet(tabId);
+    const maitre = etat.items.find((it) => it.url === media.url);
+    if (!maitre) return; // liste vidée entre-temps
+    maitre.maitre = true;
+    maitre.sousPlaylists = sousPlaylists;
+    etat.items = etat.items.filter((it) => !(it.kind === 'hls' && sousPlaylists.includes(it.url)));
+    await ecrireOnglet(tabId, etat);
+  });
+}
+
+/** Ajoute un flux HLS ou DASH, avec l'URL de la page et le Referer à utiliser. */
+async function ajouterFlux(details, media) {
+  Object.assign(media, await refererPour(details));
+  const ajoute = await ajouterMedia(details.tabId, media);
+  if (ajoute && media.kind === 'hls') await examinerPlaylist(details.tabId, media);
 }
 
 /** Vide la liste d'un onglet ; si pageUrl est fourni, il devient la page de référence. */
@@ -261,6 +345,8 @@ chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     // Requêtes hors onglet (service workers, autres extensions…) : ignorées.
     if (details.tabId < 0) return;
+    // Requêtes faites par Épuisette elle-même (page de téléchargement) : ignorées.
+    if (details.initiator === ORIGINE_EXTENSION) return;
 
     // Nouveau document principal : on repart d'une liste vide.
     // (Un lien direct vers un .mp4 ouvert dans l'onglet sera ajouté juste après.)
@@ -272,7 +358,9 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (details.statusCode >= 400) return;
 
     const media = analyserReponse(details);
-    if (media) ajouterMedia(details.tabId, media);
+    if (!media) return;
+    if (media.kind === 'file') ajouterMedia(details.tabId, media);
+    else ajouterFlux(details, media).catch((err) => console.error('[Épuisette]', err));
   },
   { urls: ['<all_urls>'] },
   ['responseHeaders']
