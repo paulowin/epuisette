@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Épuisette — téléchargement</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="commun.css">
+  <link rel="stylesheet" href="download.css">
+</head>
+<body>
+  <header class="entete">
+    <div class="marque">
+      <img src="icons/icon48.png" alt="" width="28" height="28">
+      <div>
+        <h1>Épuisette</h1>
+        <p class="sous-titre">Téléchargement d’un flux HLS</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="carte" aria-labelledby="titre">
+      <h2 id="titre" class="titre">Préparation…</h2>
+      <p class="details" id="details"></p>
+
+      <p class="etape" id="etape" aria-live="polite">Lecture de la playlist…</p>
+
+      <div class="barre" id="barre" role="progressbar" aria-labelledby="etape"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="barre-remplie" id="barre-remplie"></div>
+      </div>
+
+      <dl class="stats">
+        <div>
+          <dt>Segments</dt>
+          <dd id="stat-segments">—</dd>
+        </div>
+        <div>
+          <dt>Reçu</dt>
+          <dd id="stat-recu">—</dd>
+        </div>
+        <div>
+          <dt>Vitesse</dt>
+          <dd id="stat-vitesse">—</dd>
+        </div>
+      </dl>
+
+      <p class="alerte" id="alerte" role="alert" hidden></p>
+      <p class="message" id="message" role="status" hidden></p>
+
+      <div class="actions">
+        <button type="button" class="bouton bouton-principal" id="continuer" hidden>Continuer quand même</button>
+        <button type="button" class="bouton bouton-principal" id="enregistrer" hidden>Enregistrer le fichier</button>
+        <button type="button" class="bouton bouton-secondaire" id="annuler">Annuler</button>
+        <button type="button" class="bouton bouton-secondaire" id="fermer" hidden>Fermer l’onglet</button>
+      </div>
+    </section>
+
+    <p class="rappel">
+      Épuisette ne télécharge que les flux non chiffrés et ne contourne aucune protection.
+      Ne téléchargez que des contenus que vous avez le droit d’enregistrer.
+    </p>
+  </main>
+
+  <script src="commun.js"></script>
+  <script src="hls.js"></script>
+  <script src="download.js"></script>
+</body>
+</html>
