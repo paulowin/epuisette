@@ -222,6 +222,7 @@ async function ouvrirPageTelechargement(media, variante, playlist) {
     referer: media.referer || media.pageUrl || '',
     qualite: variante.unique ? '' : EpuisetteHLS.libelleVariante(variante),
     debit: String(variante.debit || ''),
+    codecs: variante.codecs || '',
     duree: String(playlist.duree || '')
   });
   await chrome.tabs.create({ url: `download.html?${params}` });

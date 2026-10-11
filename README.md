@@ -4,7 +4,9 @@ Extension Chrome (Manifest V3) qui repère les fichiers **vidéo** et **audio**
 chargés par une page web et permet de les télécharger en un clic — y compris
 les flux **HLS** (`.m3u8`) non chiffrés de vidéo à la demande.
 
-Aucune dépendance externe : du JavaScript, du HTML et du CSS, c'est tout.
+Aucune dépendance à installer : du JavaScript, du HTML et du CSS. La seule
+librairie, [mux.js](https://github.com/videojs/mux.js) (conversion TS → MP4),
+est incluse dans le dossier `vendor/` ; rien n'est chargé depuis Internet.
 
 ## Installation
 
@@ -47,13 +49,23 @@ entrées (« Flux HLS ») :
    un bouton **Annuler**.
 3. Une fois les segments reçus, le fichier est assemblé puis la boîte
    « Enregistrer sous » s'ouvre :
-   - segments MPEG-TS → fichier **`.ts`**, lisible avec [VLC](https://www.videolan.org/)
-     (ou convertible en `.mp4` avec `ffmpeg -i video.ts -c copy video.mp4`) ;
+   - segments MPEG-TS → convertis automatiquement en **`.mp4`** (ou `.m4a` pour
+     un flux audio seul), sans réencodage : l'image et le son restent identiques,
+     seul l'« emballage » change ;
    - segments fMP4 → fichier **`.mp4`** (segment d'initialisation + segments).
+
+   La conversion n'est possible que pour la vidéo H.264 et l'audio AAC (le cas
+   de la grande majorité des flux HLS). Sinon — autre codec (HEVC, AC-3…), flux
+   avec ruptures (`#EXT-X-DISCONTINUITY`, souvent des publicités insérées) ou
+   échec de la conversion — le fichier est gardé en **`.ts`**, la page explique
+   pourquoi, et il reste lisible avec [VLC](https://www.videolan.org/) ou
+   convertible avec `ffmpeg -i video.ts -c copy video.mp4`.
 
 Laissez l'onglet de téléchargement ouvert jusqu'à la fin : c'est lui qui tient
 le fichier en mémoire. Au-delà d'environ **2 Go**, la mémoire du navigateur peut
-saturer ; Épuisette vous prévient et demande confirmation. Choisir une qualité
+saturer ; Épuisette vous prévient et demande confirmation. Quand une conversion
+en MP4 est prévue, le seuil est d'environ **1 Go**, car la conversion garde
+brièvement le TS et le MP4 en mémoire. Choisir une qualité
 plus basse est alors plus sûr.
 
 Si le serveur exige un `Referer`, Épuisette pose pendant le téléchargement une
@@ -100,7 +112,7 @@ change de page ou est fermé.
 | --- | --- |
 | Fichiers vidéo/audio directs (MP4, WebM, MP3…) | Contenus protégés par DRM (Netflix, Disney+, Prime Video… : Widevine, FairPlay, PlayReady) |
 | Flux HLS **non chiffrés** de vidéo à la demande | Flux HLS **chiffrés** (`#EXT-X-KEY` AES-128, SAMPLE-AES…) |
-| Segments MPEG-TS (→ `.ts`) et fMP4 (→ `.mp4`) | Flux **en direct** (playlist sans `#EXT-X-ENDLIST`) |
+| Segments MPEG-TS (→ `.mp4`, ou `.ts` si non convertible) et fMP4 (→ `.mp4`) | Flux **en direct** (playlist sans `#EXT-X-ENDLIST`) |
 | Plages d'octets (`#EXT-X-BYTERANGE`) | Flux **DASH** (`.mpd`) : affichés, mais non téléchargeables pour l'instant |
 | Sites qui vérifient le `Referer` | Qualités dont l'audio est une **piste séparée** (`#EXT-X-MEDIA TYPE=AUDIO` avec URI) |
 
@@ -120,8 +132,11 @@ change de page ou est fermé.
   menu peut convenir).
 - **Mémoire** : un flux HLS est assemblé en mémoire avant l'enregistrement ;
   au-delà d'environ 2 Go, l'onglet peut planter.
-- **Fichier `.ts`** : la conversion en `.mp4` n'est pas faite par l'extension
-  (VLC le lit directement ; `ffmpeg` le convertit sans perte).
+- **Conversion MP4** : limitée au H.264 + AAC et aux flux sans rupture ; dans
+  les autres cas le fichier reste en `.ts` (VLC le lit directement, `ffmpeg` le
+  convertit sans perte). Le MP4 produit est « fragmenté » : il se lit dans VLC,
+  les navigateurs et les lecteurs courants, mais quelques vieux logiciels
+  peuvent mal afficher la durée.
 - **Referer et cookies** : pour les fichiers directs, certains sites qui
   vérifient l'origine de la requête ou exigent une session peuvent refuser le
   téléchargement. Un lien temporaire peut aussi expirer.
@@ -144,7 +159,8 @@ background.js               Service worker : détection et stockage des médias
 hls.js                      Analyse des playlists HLS (module réutilisable)
 commun.js / commun.css      Fonctions et styles partagés (noms de fichiers, Referer…)
 popup.html / .css / .js     Interface du popup
-download.html / .css / .js  Page de téléchargement et d'assemblage des flux HLS
+download.html / .css / .js  Page de téléchargement, conversion et assemblage des flux HLS
+vendor/mux.min.js           mux.js 7.1.0 (Apache-2.0), conversion MPEG-TS → MP4
 icons/                      Icônes 16, 32, 48 et 128 px
 tests/hls.test.js           Tests du parseur HLS
 tools/generer_icones.py     Script de génération des icônes (Pillow)
