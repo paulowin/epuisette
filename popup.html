@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Épuisette</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="entete">
+    <div class="marque">
+      <img src="icons/icon48.png" alt="" width="28" height="28">
+      <div>
+        <h1>Épuisette</h1>
+        <p class="sous-titre" id="resume" aria-live="polite">Recherche des médias…</p>
+      </div>
+    </div>
+    <button type="button" class="bouton bouton-discret" id="vider" hidden>Vider la liste</button>
+  </header>
+
+  <main>
+    <ul class="liste" id="liste" aria-label="Médias détectés"></ul>
+
+    <section class="vide" id="vide" hidden>
+      <svg class="vide-illustration" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="38" cy="24" r="16" fill="none" stroke="currentColor" stroke-width="3"/>
+        <path d="M27 36 L10 56" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+        <path d="M26 18 L50 30 M28 30 L48 18 M38 8 L38 40" stroke="currentColor" stroke-width="1.5" opacity=".55"/>
+      </svg>
+      <h2>Rien dans le filet pour l’instant</h2>
+      <ol>
+        <li>Lancez la lecture de la vidéo ou du son dans la page.</li>
+        <li>Laissez-la tourner quelques secondes.</li>
+        <li>Rouvrez ce popup : le fichier devrait apparaître.</li>
+      </ol>
+      <p class="note">Les vidéos protégées (Netflix, Disney+…) et les flux découpés (HLS/DASH) ne sont pas pris en charge.</p>
+    </section>
+  </main>
+
+  <footer class="pied">
+    <p>Ne téléchargez que des contenus que vous avez le droit d’enregistrer.</p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <template id="modele-media">
+    <li class="media">
+      <div class="media-pastille" aria-hidden="true"></div>
+      <div class="media-corps">
+        <p class="media-nom"></p>
+        <p class="media-meta">
+          <span class="etiquette etiquette-type"></span>
+          <span class="etiquette etiquette-format"></span>
+          <span class="media-taille"></span>
+        </p>
+        <div class="media-actions">
+          <button type="button" class="bouton bouton-principal" data-action="telecharger">Télécharger</button>
+          <button type="button" class="bouton bouton-secondaire" data-action="copier">Copier le lien</button>
+        </div>
+      </div>
+    </li>
+  </template>
+
+  <script src="popup.js"></script>
+</body>
+</html>
