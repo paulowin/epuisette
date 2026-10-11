@@ -10,8 +10,12 @@
  *   referer  page d'origine, envoyée comme Referer si le serveur l'exige
  *   qualite  libellé de la qualité (affichage)
  *   debit    débit annoncé en bit/s (estimation de la taille)
+ *   codecs   codecs annoncés par la playlist maître (ex. « avc1.640028,mp4a.40.2 »)
  *
- * Dépend de commun.js et hls.js.
+ * Les flux MPEG-TS sont convertis en MP4 avec mux.js (vendor/mux.min.js,
+ * inclus dans l'extension) quand c'est possible ; sinon le fichier reste en .ts.
+ *
+ * Dépend de commun.js, hls.js et vendor/mux.min.js.
  */
 
 'use strict';
@@ -34,7 +38,8 @@ const source = {
   titre: params.get('titre') || '',
   referer: params.get('referer') || '',
   qualite: params.get('qualite') || '',
-  debit: Number(params.get('debit')) || 0
+  debit: Number(params.get('debit')) || 0,
+  codecs: params.get('codecs') || ''
 };
 
 const $ = (id) => document.getElementById(id);
@@ -67,8 +72,10 @@ const etat = {
   octetsRecus: 0,
   echantillons: [],          // [{ t, octets }] pour le calcul de la vitesse
   alerteMemoireAffichee: false,
+  seuilMemoire: SEUIL_MEMOIRE, // abaissé quand une conversion MP4 est prévue
   blobUrl: null,
-  nomFichier: null
+  nomFichier: null,
+  noteFormat: null           // explication si le fichier reste en .ts
 };
 
 // ---------------------------------------------------------------------------
@@ -211,6 +218,7 @@ async function chargerPlaylistMedia() {
     }
     url = variante.url;
     if (!source.debit) source.debit = variante.debit;
+    if (!source.codecs) source.codecs = variante.codecs || '';
     if (!source.qualite) source.qualite = EpuisetteHLS.libelleVariante(variante);
     playlist = EpuisetteHLS.analyserPlaylist(await recuperer(url, { texte: true }), url);
     if (playlist.type !== 'media') throw new Error('Structure de playlist non reconnue.');
@@ -257,9 +265,9 @@ async function telechargerMorceaux(plan) {
       etat.echantillons.push({ t: performance.now(), octets: donnees.byteLength });
       majProgression(faits, plan.length);
 
-      if (etat.octetsRecus > SEUIL_MEMOIRE && !etat.alerteMemoireAffichee) {
+      if (etat.octetsRecus > etat.seuilMemoire && !etat.alerteMemoireAffichee) {
         etat.alerteMemoireAffichee = true;
-        afficherAlerte('Plus de 2 Go reçus : la mémoire du navigateur peut saturer. ' +
+        afficherAlerte(`Plus de ${formaterTaille(etat.seuilMemoire)} reçus : la mémoire du navigateur peut saturer. ` +
           'Si l’onglet plante, choisissez une qualité plus basse.');
       }
     }
@@ -295,9 +303,7 @@ async function enregistrer() {
       if (delta.state.current === 'complete') {
         chrome.downloads.onChanged.removeListener(suivre);
         liberer();
-        afficherMessage(etat.nomFichier.endsWith('.ts')
-          ? 'Fichier enregistré. Le format .ts se lit avec VLC ou peut être converti en .mp4.'
-          : 'Fichier enregistré.');
+        afficherMessage(etat.noteFormat ? `Fichier enregistré. ${etat.noteFormat}` : 'Fichier enregistré.');
       } else if (delta.state.current === 'interrupted') {
         chrome.downloads.onChanged.removeListener(suivre);
         proposerNouvelEnregistrement();
@@ -322,6 +328,69 @@ function liberer() {
     URL.revokeObjectURL(etat.blobUrl);
     etat.blobUrl = null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Conversion MPEG-TS → MP4 (mux.js)
+// ---------------------------------------------------------------------------
+
+/**
+ * Indique pourquoi un flux TS ne peut pas être converti en MP4, ou null.
+ * mux.js ne sait remuxer que la vidéo H.264 et l'audio AAC.
+ */
+function raisonSansConversion(playlist) {
+  if (playlist.conteneur !== 'ts') return 'pas un flux MPEG-TS';
+  if (typeof muxjs === 'undefined') return 'module de conversion indisponible';
+  if (playlist.discontinuites) return 'le flux contient des ruptures (publicités, changement d’encodage…)';
+  const codecs = source.codecs.split(',').map((c) => c.trim()).filter(Boolean);
+  const inconnus = codecs.filter((c) => !/^(avc1|avc3|mp4a\.40)/i.test(c));
+  if (inconnus.length) return `codec non pris en charge par la conversion (${inconnus.join(', ')})`;
+  return null;
+}
+
+/** Laisse respirer l'interface pendant un long traitement. */
+const pause = () => new Promise((resoudre) => setTimeout(resoudre, 0));
+
+/**
+ * Convertit les segments MPEG-TS en un MP4 (fragmenté), sans réencodage :
+ * seul l'« emballage » change, l'image et le son restent identiques.
+ * Les segments d'entrée sont libérés au fur et à mesure pour limiter la
+ * mémoire. Renvoie { morceaux, audioSeul }.
+ */
+async function convertirEnMp4(morceaux) {
+  const transmuxer = new muxjs.mp4.Transmuxer({ remux: true });
+  let init = null;
+  let pistes = null;
+  const fragments = [];
+
+  transmuxer.on('trackinfo', (info) => { pistes = info; });
+  transmuxer.on('data', (segment) => {
+    if (!init && segment.initSegment && segment.initSegment.byteLength) init = segment.initSegment;
+    if (segment.data && segment.data.byteLength) fragments.push(segment.data);
+  });
+
+  const total = morceaux.length;
+  let octetsEntree = 0;
+  for (let i = 0; i < total; i++) {
+    if (etat.controleur.signal.aborted) throw etat.controleur.signal.reason;
+    octetsEntree += morceaux[i].byteLength;
+    // Un segment = un fragment MP4 : mux.js garde la continuité des horodatages.
+    transmuxer.push(new Uint8Array(morceaux[i]));
+    transmuxer.flush();
+    morceaux[i] = null;
+    if (i % 8 === 7 || i === total - 1) {
+      majProgression(i + 1, total);
+      await pause();
+    }
+  }
+  if (transmuxer.dispose) transmuxer.dispose();
+
+  const octetsSortie = fragments.reduce((somme, f) => somme + f.byteLength, 0);
+  if (!init || !octetsSortie) throw new Error('aucune piste audio ou vidéo reconnue');
+  // Garde-fou : un MP4 beaucoup plus petit que le TS signale une piste perdue.
+  if (octetsSortie < octetsEntree * 0.6) throw new Error('une partie du flux n’a pas été reconnue');
+
+  return { morceaux: [init, ...fragments], audioSeul: !!(pistes && !pistes.hasVideo && pistes.hasAudio) };
 }
 
 // ---------------------------------------------------------------------------
@@ -361,19 +430,27 @@ async function demarrer() {
 
   const plan = EpuisetteHLS.planTelechargement(playlist);
   const estimation = EpuisetteHLS.estimerTaille(source.debit, playlist.duree);
+  const sansConversion = raisonSansConversion(playlist);
+  let format = `.${playlist.extension}`;
+  if (playlist.conteneur === 'fmp4') format = 'fMP4 → .mp4';
+  else if (playlist.conteneur === 'ts' && !sansConversion) format = 'TS → .mp4';
   el.details.textContent = [
     source.qualite,
     EpuisetteHLS.formaterDuree(playlist.duree),
-    playlist.conteneur === 'fmp4' ? 'fMP4 → .mp4' : `.${playlist.extension}`,
+    format,
     estimation ? `≈ ${formaterTaille(estimation)}` : null
   ].filter(Boolean).join(' · ');
-  etat.nomFichier = `${nettoyerNomFichier(source.titre) || 'video'}.${playlist.extension}`;
+  const nomBase = nettoyerNomFichier(source.titre) || 'video';
+  // La conversion garde temporairement le TS et le MP4 en mémoire : seuil divisé par deux.
+  const conversionPrevue = playlist.conteneur === 'ts' && !sansConversion;
+  if (conversionPrevue) etat.seuilMemoire = SEUIL_MEMOIRE / 2;
 
   // 2. Avertissement mémoire pour les très gros fichiers.
-  if (estimation && estimation > SEUIL_MEMOIRE) {
+  if (estimation && estimation > etat.seuilMemoire) {
     etat.alerteMemoireAffichee = true;
     afficherEtape('En attente de confirmation');
-    afficherAlerte(`Ce fichier pèsera environ ${formaterTaille(estimation)}. Au-delà de 2 Go, ` +
+    afficherAlerte(`Ce fichier pèsera environ ${formaterTaille(estimation)}. Au-delà de ` +
+      `${formaterTaille(etat.seuilMemoire)}${conversionPrevue ? ' (la conversion en MP4 double temporairement la mémoire utilisée)' : ''}, ` +
       'la mémoire du navigateur peut saturer et l’onglet planter. ' +
       'Choisir une qualité plus basse dans le popup est plus sûr.');
     await attendreConfirmation();
@@ -385,11 +462,39 @@ async function demarrer() {
   await retirerRegleReferer(etat.regleId);
   etat.regleId = null;
 
-  // 4. Assemblage : concaténation dans l'ordre (init fMP4 déjà en tête du plan).
+  // 4. Conversion TS → MP4 quand c'est possible, sinon on garde le .ts.
+  let extension = playlist.extension;
+  let mime = playlist.mime;
+  let noteFormat = null;
+  if (playlist.conteneur === 'ts') {
+    if (sansConversion) {
+      noteFormat = `Fichier gardé en .ts : ${sansConversion}. VLC le lit directement.`;
+    } else {
+      afficherEtape('Conversion en MP4…');
+      // On garde une copie des références : en cas d'échec, on revient au .ts.
+      const originaux = morceaux.slice();
+      try {
+        const resultat = await convertirEnMp4(morceaux);
+        morceaux = resultat.morceaux;
+        extension = resultat.audioSeul ? 'm4a' : 'mp4';
+        mime = resultat.audioSeul ? 'audio/mp4' : 'video/mp4';
+      } catch (err) {
+        if (etat.controleur.signal.aborted) throw err;
+        console.warn('[Épuisette] conversion impossible', err);
+        morceaux = originaux;
+        noteFormat = `Conversion en MP4 impossible (${err.message}) : fichier gardé en .ts, lisible avec VLC.`;
+      }
+    }
+  }
+  etat.nomFichier = `${nomBase}.${extension}`;
+  etat.noteFormat = noteFormat;
+
+  // 5. Assemblage : concaténation dans l'ordre (init fMP4 déjà en tête du plan).
   afficherEtape('Assemblage du fichier…');
-  const blob = new Blob(morceaux, { type: playlist.mime });
+  const blob = new Blob(morceaux, { type: mime });
   morceaux = null; // les données vivent désormais dans le Blob
   etat.blobUrl = URL.createObjectURL(blob);
+  if (noteFormat) afficherMessage(noteFormat);
 
   afficherEtape('Téléchargement terminé');
   majProgression(plan.length, plan.length);

@@ -98,6 +98,7 @@ test('playlist média MPEG-TS : segments, durée, conteneur', () => {
   assert.equal(p.conteneur, 'ts');
   assert.equal(p.extension, 'ts');
   assert.equal(p.init, null);
+  assert.equal(p.discontinuites, 0);
   assert.equal(HLS.raisonRefus(p), null);
   assert.equal(HLS.planTelechargement(p).length, 3);
   assert.equal(HLS.formaterDuree(p.duree), '25 s');
@@ -196,4 +197,20 @@ test('aides de formatage', () => {
   assert.equal(HLS.formaterDuree(3725), '1 h 02 min');
   assert.equal(HLS.formaterDuree(0), 'durée inconnue');
   assert.equal(HLS.estimerTaille(8000000, 10), 10000000);
+});
+
+test('discontinuités comptées (une en tête de playlist ne compte pas)', () => {
+  const texte = `#EXTM3U
+#EXT-X-DISCONTINUITY
+#EXTINF:6,
+a.ts
+#EXT-X-DISCONTINUITY
+#EXTINF:6,
+pub.ts
+#EXT-X-DISCONTINUITY
+#EXTINF:6,
+b.ts
+#EXT-X-ENDLIST
+`;
+  assert.equal(HLS.analyserPlaylist(texte, BASE).discontinuites, 2);
 });

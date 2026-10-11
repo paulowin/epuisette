@@ -136,6 +136,7 @@
     let protection = null;
     let finDeListe = false;
     let typePlaylist = null;
+    let discontinuites = 0;  // ruptures de chronologie (publicités insérées, changement d'encodage…)
 
     let varianteEnAttente = null;
     let segmentEnAttente = null; // { duree }
@@ -228,6 +229,9 @@
         case '#EXT-X-ENDLIST':
           finDeListe = true;
           break;
+        case '#EXT-X-DISCONTINUITY':
+          if (segments.length) discontinuites++;
+          break;
         case '#EXT-X-PLAYLIST-TYPE':
           typePlaylist = valeur.trim().toUpperCase();
           break;
@@ -259,6 +263,7 @@
       duree,
       direct: !finDeListe,
       typePlaylist,
+      discontinuites,
       conteneur,
       extension: SORTIES[conteneur].extension,
       mime: SORTIES[conteneur].mime,
