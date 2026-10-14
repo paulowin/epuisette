@@ -54,6 +54,11 @@ entrées (« Flux HLS ») :
      seul l'« emballage » change ;
    - segments fMP4 → fichier **`.mp4`** (segment d'initialisation + segments).
 
+   Dans les deux cas, le MP4 est ensuite réécrit en **MP4 classique** (vraie
+   durée, index complet) : le format « fragmenté » produit par la conversion,
+   fait pour le streaming, est refusé par beaucoup de lecteurs (lecteur
+   Windows, QuickTime, téléphones, logiciels de montage).
+
    La conversion n'est possible que pour la vidéo H.264 et l'audio AAC (le cas
    de la grande majorité des flux HLS). Sinon — autre codec (HEVC, AC-3…), flux
    avec ruptures (`#EXT-X-DISCONTINUITY`, souvent des publicités insérées) ou
@@ -134,9 +139,7 @@ change de page ou est fermé.
   au-delà d'environ 2 Go, l'onglet peut planter.
 - **Conversion MP4** : limitée au H.264 + AAC et aux flux sans rupture ; dans
   les autres cas le fichier reste en `.ts` (VLC le lit directement, `ffmpeg` le
-  convertit sans perte). Le MP4 produit est « fragmenté » : il se lit dans VLC,
-  les navigateurs et les lecteurs courants, mais quelques vieux logiciels
-  peuvent mal afficher la durée.
+  convertit sans perte).
 - **Referer et cookies** : pour les fichiers directs, certains sites qui
   vérifient l'origine de la requête ou exigent une session peuvent refuser le
   téléchargement. Un lien temporaire peut aussi expirer.
@@ -161,13 +164,14 @@ commun.js / commun.css      Fonctions et styles partagés (noms de fichiers, Ref
 popup.html / .css / .js     Interface du popup
 download.html / .css / .js  Page de téléchargement, conversion et assemblage des flux HLS
 vendor/mux.min.js           mux.js 7.1.0 (Apache-2.0), conversion MPEG-TS → MP4
+mp4.js                      Réécriture du MP4 fragmenté en MP4 classique
 icons/                      Icônes 16, 32, 48 et 128 px
-tests/hls.test.js           Tests du parseur HLS
+tests/                      Tests du parseur HLS et de la réécriture MP4
 tools/generer_icones.py     Script de génération des icônes (Pillow)
 ```
 
-Pour lancer les tests du parseur (Node.js 18 ou plus) :
-`node --test tests/hls.test.js`.
+Pour lancer les tests (Node.js 18 ou plus) :
+`node --test tests/hls.test.js tests/mp4.test.js`.
 
 Pour régénérer les icônes : `pip install Pillow` puis
 `python3 tools/generer_icones.py`.

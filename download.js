@@ -475,7 +475,9 @@ async function demarrer() {
       const originaux = morceaux.slice();
       try {
         const resultat = await convertirEnMp4(morceaux);
-        morceaux = resultat.morceaux;
+        // mux.js produit un MP4 fragmenté (fait pour le streaming) que beaucoup
+        // de lecteurs refusent : on le réécrit en MP4 classique.
+        morceaux = EpuisetteMP4.defragmenter(resultat.morceaux).parties;
         extension = resultat.audioSeul ? 'm4a' : 'mp4';
         mime = resultat.audioSeul ? 'audio/mp4' : 'video/mp4';
       } catch (err) {
@@ -484,6 +486,16 @@ async function demarrer() {
         morceaux = originaux;
         noteFormat = `Conversion en MP4 impossible (${err.message}) : fichier gardé en .ts, lisible avec VLC.`;
       }
+    }
+  } else if (playlist.conteneur === 'fmp4') {
+    // Flux déjà en fMP4 : même réécriture en MP4 classique. En cas d'échec,
+    // on garde la simple concaténation (lisible avec VLC).
+    afficherEtape('Finalisation du MP4…');
+    try {
+      morceaux = EpuisetteMP4.defragmenter(morceaux).parties;
+    } catch (err) {
+      console.warn('[Épuisette] défragmentation impossible', err);
+      noteFormat = `MP4 laissé au format « fragmenté » (${err.message}) : s’il ne se lit pas, essayez VLC.`;
     }
   }
   etat.nomFichier = `${nomBase}.${extension}`;
