@@ -243,6 +243,7 @@
         synchro: [],       // indices (base 1) des images clés
         morceaux: [],      // [{ partie, debut, longueur, nombre }]
         dtsSuivant: null,
+        dtsDebutFragment: null, // horodatage du début du dernier fragment
         dtsInitial: null
       });
     }
@@ -252,6 +253,26 @@
   // -------------------------------------------------------------------------
   // Analyse des fragments (moof)
   // -------------------------------------------------------------------------
+
+  /**
+   * Retire les derniers échantillons d'une piste dont l'horodatage de
+   * décodage est ≥ t (ils sont répétés au début du fragment suivant).
+   */
+  function retirerFin(piste, t, ordreMorceaux) {
+    while (piste.durees.length && piste.dtsSuivant - piste.durees[piste.durees.length - 1] >= t) {
+      const morceau = piste.morceaux[piste.morceaux.length - 1];
+      const taille = piste.tailles.pop();
+      piste.dtsSuivant -= piste.durees.pop();
+      piste.decalages.pop();
+      if (piste.synchro[piste.synchro.length - 1] > piste.tailles.length) piste.synchro.pop();
+      morceau.longueur -= taille;
+      morceau.nombre -= 1;
+      if (!morceau.nombre) {
+        piste.morceaux.pop();
+        ordreMorceaux.splice(ordreMorceaux.lastIndexOf(morceau), 1);
+      }
+    }
+  }
 
   function lireFragment(u, moof, pistes, ordreMorceaux) {
     const v = vueDe(u);
@@ -282,13 +303,25 @@
       if (tfdt) {
         const t = u[tfdt.contenu] === 1 ? lire64(v, tfdt.contenu + 4) : v.getUint32(tfdt.contenu + 4);
         if (piste.dtsInitial === null) piste.dtsInitial = t;
-        // Trou ou chevauchement avec le fragment précédent : on corrige la
-        // durée du dernier échantillon pour garder la chronologie exacte.
+        // Chevauchement : certains sites découpent leurs segments HLS de façon
+        // qu'ils se recouvrent (le début d'un segment répète la fin du
+        // précédent). Garder les deux copies allongerait la vidéo et
+        // décalerait le son de plus en plus : on retire donc la fin du
+        // fragment précédent. Le nouveau fragment commence par une image clé,
+        // et couper en ordre de décodage ne casse aucune référence.
+        if (piste.dtsSuivant !== null && t < piste.dtsSuivant &&
+            piste.dtsDebutFragment !== null && t >= piste.dtsDebutFragment) {
+          retirerFin(piste, t, ordreMorceaux);
+        }
+        // Trou (ou recul inexpliqué, par exemple une remise à zéro des
+        // horodatages) : on corrige la durée du dernier échantillon pour
+        // garder la chronologie exacte.
         if (piste.dtsSuivant !== null && t !== piste.dtsSuivant && piste.durees.length) {
           const corrigee = piste.durees[piste.durees.length - 1] + (t - piste.dtsSuivant);
           if (corrigee > 0) piste.durees[piste.durees.length - 1] = corrigee;
         }
         piste.dtsSuivant = t;
+        piste.dtsDebutFragment = t;
       } else if (piste.dtsInitial === null) {
         piste.dtsInitial = 0;
         piste.dtsSuivant = 0;

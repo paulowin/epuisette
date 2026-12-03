@@ -117,6 +117,23 @@ test('même résultat si l’en-tête et les fragments arrivent en morceaux sép
   assert.deepEqual(contenuMdat(morcele), contenuMdat(unBloc));
 });
 
+test('segments qui se chevauchent : les échantillons répétés ne sont gardés qu’une fois', () => {
+  // Certains sites répètent au début d'un segment la fin du précédent.
+  // Simulation extrême : le 2ᵉ fragment est envoyé deux fois de suite.
+  const liste = boites(ENTREE);
+  const finInit = liste.find((b) => b.type === 'moov').fin;
+  const fragments = liste.filter((x) => x.type === 'moof').map((b) => {
+    const mdat = liste.find((x) => x.debut === b.fin);
+    return ENTREE.slice(b.debut, mdat.fin);
+  });
+  const init = ENTREE.slice(0, finInit);
+
+  const normal = defragmenter([init, ...fragments]);
+  const repete = defragmenter([init, fragments[0], fragments[1], fragments[1], fragments[2]]);
+  assert.equal(repete.duree, normal.duree, 'la durée ne s’allonge pas');
+  assert.deepEqual(assembler(repete.parties), assembler(normal.parties));
+});
+
 test('refuse ce qui n’est pas un MP4 fragmenté', () => {
   assert.throws(() => defragmenter([new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])]));
   // Un MP4 déjà classique n'a aucun fragment à réindexer.
